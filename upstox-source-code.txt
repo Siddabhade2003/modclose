@@ -1,0 +1,719 @@
+﻿
+================ status\FileVersionStore.java ================
+
+package com.example.dpd1.status;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.sql.*;
+import java.util.HexFormat;
+
+/** Stable metadata identity by source + original filename; content hash lives in file_status. */
+public final class FileVersionStore {
+    private FileVersionStore() { }
+    public static final class VersionConflict extends SQLException {
+        public VersionConflict(String message) { super(message,"45000"); }
+    }
+    public enum Source {
+        UPSTOX("upstox_log_file","LOG",2),
+        NOMINEE("nominee_registry_file","NOMINEE_REGISTRY",3),
+        DDPI("ddpi_registry_file","DDPI_REGISTRY",4);
+        final String table,type;
+        final int reference;
+        Source(String table,String type,int reference){this.table=table;this.type=type;this.reference=reference;}
+    }
+    public record Identity(String sourceId,long registryId,boolean inserted) {}
+
+    public static int update(Connection c,String sql,Object... args) throws SQLException {
+        try(PreparedStatement p=c.prepareStatement(sql)) {
+            for(int i=0;i<args.length;i++) p.setObject(i+1,args[i]);
+            return p.executeUpdate();
+        }
+    }
+    public static long count(Connection c,String sql,Object... args) throws SQLException {
+        try(PreparedStatement p=c.prepareStatement(sql)) {
+            for(int i=0;i<args.length;i++) p.setObject(i+1,args[i]);
+            try(ResultSet r=p.executeQuery()) {
+                if(!r.next())throw new SQLException("Missing count result");
+                return r.getLong(1);
+            }
+        }
+    }
+    /** Check deletion synchronization before any file contribution can be replaced. */
+    public static void requireDetailTriggers(Connection c) throws SQLException {
+        if(count(c,"SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND event_object_table='file_data_records' AND trigger_name IN ('file_data_registry_bi','file_data_registry_bu','boid_detail_ai','boid_detail_au','boid_detail_ad')")!=5)
+            throw new VersionConflict("Required BOID insert/update/delete triggers missing");
+    }
+    /** Do not replace a Fyers archive with an Upstox file (or vice versa). */
+    public static void requireClient(Connection c,boolean upstox,String name) throws SQLException {
+        String other=upstox?"dpd1_log_file":"upstox_log_file";
+        if(count(c,"SELECT COUNT(*) FROM "+other+" WHERE file_name=?",name)>0)
+            throw new VersionConflict("Filename belongs to a different log client");
+        String own=upstox?"upstox_log_file":"dpd1_log_file";
+        if(count(c,"SELECT COUNT(*) FROM "+own+" WHERE file_name=? AND BINARY file_name<>BINARY ?",name,name)>0)
+            throw new VersionConflict("Filename case differs from existing source");
+    }
+    public static long registryId(Connection c,String table,String id,String name,int ref) throws SQLException {
+        try(PreparedStatement p=c.prepareStatement("SELECT id,file_name,reference_no FROM file_registry WHERE source_table=? AND source_id=? FOR UPDATE")) {
+            p.setString(1,table);p.setString(2,id);
+            try(ResultSet r=p.executeQuery()) {
+                if(!r.next() || !name.equals(r.getString(2)) || r.getInt(3)!=ref)
+                    throw new VersionConflict("Missing or inconsistent file_registry mapping");
+                long registryId=r.getLong(1);
+                if(r.next()) throw new VersionConflict("Multiple registry mappings for one source");
+                return registryId;
+            }
+        }
+    }
+    /** Reuse legacy hash-shaped primary keys. New keys are derived from the filename, not contents. */
+    public static Identity open(Connection c,Source source,String name,String hash,int total,int offset) throws Exception {
+        requireDetailTriggers(c);
+        if(source==Source.UPSTOX) {
+            requireClient(c,true,name);
+            String pk;
+            try(Statement s=c.createStatement();ResultSet r=s.executeQuery("SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='upstox_modification_log' AND index_name='PRIMARY'")) {
+                r.next(); pk=r.getString(1);
+            }
+            if(!"file_id,request_id".equals(pk)) throw new VersionConflict("Apply same-filename replacement SQL: Upstox requires file_id,request_id primary key");
+        }
+        String id=null;
+        try(PreparedStatement p=c.prepareStatement("SELECT id,file_name FROM "+source.table+" WHERE file_name=? FOR UPDATE")) {
+            p.setString(1,name);
+            try(ResultSet r=p.executeQuery()) {
+                if(r.next()) {
+                    id=r.getString(1);
+                    if(!name.equals(r.getString(2)) || r.next()) throw new VersionConflict("Ambiguous existing source filename; inspect metadata");
+                }
+            }
+        }
+        boolean inserted=id==null;
+        // Reject orphaned/duplicated registry rows instead of silently creating a second entry.
+        long byName=count(c,"SELECT COUNT(*) FROM file_registry WHERE source_table=? AND file_name=?",source.table,name);
+        if(byName!=(inserted?0:1)) throw new VersionConflict("Unexpected registry rows for filename; inspect metadata");
+        if(inserted) {
+            if(offset!=0) throw new VersionConflict("Checkpoint has no source metadata");
+            id=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(("filename-v1\0"+source.table+"\0"+name).getBytes(StandardCharsets.UTF_8)));
+            update(c,"INSERT INTO "+source.table+"(id,file_name,record_count) VALUES(?,?,?)",id,name,total);
+            // Upstox may already have registered the row via its existing AFTER INSERT trigger.
+            update(c,"INSERT INTO file_registry(file_name,file_type,file_date,total_records,source_table,source_id) VALUES(?,?,NULL,?,?,?) ON DUPLICATE KEY UPDATE id=file_registry.id",name,source.type,total,source.table,id);
+        }
+        long rid=registryId(c,source.table,id,name,source.reference);
+        return new Identity(id,rid,inserted);
+    }
+    public static void updateCounts(Connection c,Source source,Identity identity,int count) throws SQLException {
+        update(c,"UPDATE "+source.table+" SET record_count=? WHERE id=?",count,identity.sourceId());
+        update(c,"UPDATE file_registry SET total_records=? WHERE id=?",count,identity.registryId());
+    }
+    /** Explicit deletion fires boid_detail_ad; cascade deletion would not fire MySQL triggers. */
+    public static void clearDetails(Connection c,long registryId) throws SQLException {
+        update(c,"DELETE FROM file_data_records WHERE file_registry_id=?",registryId);
+    }
+}
+
+================ status\FileStatusStore.java ================
+
+package com.example.dpd1.status;
+
+import java.nio.file.*;
+import java.sql.*;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+/** Serializes non-DPD1 imports across JVMs. Every batch shares the status JDBC transaction. */
+@Component
+public final class FileStatusStore {
+    private static final String LOCK = "dpd1-common-import-checkpoint-v2";
+    private final JdbcTemplate jdbc;
+    private final DataSource ds;
+    private final int batchSize;
+    public FileStatusStore(JdbcTemplate jdbc, DataSource ds,
+            @Value("${processing.batch-size:500}") int batchSize) {
+        if (batchSize < 1) throw new IllegalArgumentException("batch-size must be positive");
+        this.jdbc=jdbc; this.ds=ds; this.batchSize=batchSize;
+    }
+    public void ready(int ref, Path file) throws Exception {
+        if(ref<2 || ref>4) throw new IllegalArgumentException("Invalid reference");
+        String name=file.getFileName().toString();
+        // Windows archives are case insensitive. Do not let case-only variants create new file identities.
+        Integer aliases=jdbc.queryForObject("SELECT COUNT(*) FROM file_status WHERE reference_no=? AND LOWER(file_name)=LOWER(?) AND BINARY file_name<>BINARY ?",Integer.class,ref,name,name);
+        if(aliases!=null && aliases>0) throw new java.io.IOException("Filename case differs from an existing registration");
+        jdbc.update("INSERT INTO file_status(reference_no,file_name,file_size,status,attempts) VALUES(?,?,?,'READY',0) ON DUPLICATE KEY UPDATE id=file_status.id",ref,name,Files.size(file));
+        jdbc.update("UPDATE file_status SET ingest_order=id WHERE reference_no=? AND file_name=? AND ingest_order IS NULL",ref,name);
+    }
+    @FunctionalInterface public interface ImportAction { void run(Attempt a) throws Exception; }
+    public void track(int ref, Path file, ImportAction action) throws Exception {
+        ready(ref,file);
+        try(Connection c=ds.getConnection()) {
+            try(PreparedStatement s=c.prepareStatement("SELECT GET_LOCK(?,0)")) {
+                s.setString(1,LOCK);
+                try(ResultSet r=s.executeQuery()) { if(!r.next()||r.getInt(1)!=1) return; }
+            }
+            try {
+                c.setAutoCommit(false);
+                String name=file.getFileName().toString(), owner=UUID.randomUUID().toString();
+                Attempt a=new Attempt(c,ref,name,owner);
+                a.update("UPDATE file_status SET status='RUNNING', attempts=COALESCE(attempts,0)+1, owner_token=?, file_size=?, last_error=NULL, updated_at=CURRENT_TIMESTAMP WHERE reference_no=? AND file_name=?",owner,Files.size(file),ref,name);
+                c.commit();
+                try {
+                    action.run(a);
+                    if(!a.finished) a.retry("DEFERRED");
+                } catch(Exception error) {
+                    try {
+                        c.rollback();
+                        // If the archive succeeded but the final SQL failed, retain IMPORTED.
+                        if(!a.finished && Files.exists(file)) {
+                            String reason=error instanceof java.sql.SQLException se
+                                ? "SQLState="+se.getSQLState()+", errorCode="+se.getErrorCode()
+                                : error.getClass().getSimpleName();
+                            if(error instanceof FileVersionStore.VersionConflict) reason=error.getMessage();
+                            a.retry(reason);
+                        }
+                    } catch(Exception statusError) { error.addSuppressed(statusError); }
+                    throw error;
+                }
+            } finally {
+                try { c.rollback(); } finally {
+                    try(PreparedStatement s=c.prepareStatement("SELECT RELEASE_LOCK(?)")) { s.setString(1,LOCK); s.executeQuery().close(); }
+                }
+            }
+        }
+    }
+    public final class Attempt {
+        private final Connection c;
+        private final int ref;
+        private final String name,owner;
+        private int offset;
+        private long nextBatch;
+        private int total;
+        private boolean finished;
+        private Attempt(Connection c,int ref,String name,String owner){this.c=c;this.ref=ref;this.name=name;this.owner=owner;}
+        public Connection connection(){return c;}
+        public int offset(){return offset;}
+        public int total(){return total;}
+        public int batchSize(){return batchSize;}
+        private int update(String sql,Object... args) throws SQLException {
+            try(PreparedStatement s=c.prepareStatement(sql)) {
+                for(int i=0;i<args.length;i++) s.setObject(i+1,args[i]);
+                return s.executeUpdate();
+            }
+        }
+        private void owned(String sql,Object... args) throws SQLException {
+            if(update(sql,args)!=1) throw new SQLException("File status ownership lost");
+        }
+        /** Pin validated input content. Never resume a different file at an old offset. */
+        public void prepare(String hash,int count) throws SQLException {
+            if(count<0) throw new SQLException("Invalid record count");
+            total=count;
+            try(PreparedStatement s=c.prepareStatement("SELECT content_sha256,checkpoint_offset,next_batch,total_records FROM file_status WHERE reference_no=? AND file_name=? AND owner_token=? FOR UPDATE")) {
+                s.setInt(1,ref);s.setString(2,name);s.setString(3,owner);
+                try(ResultSet r=s.executeQuery()) {
+                    if(!r.next()) throw new SQLException("File status ownership lost");
+                    String previous=r.getString(1);
+                    boolean same = hash.equals(previous) && r.getLong(4)==count;
+                    offset=same?Math.toIntExact(r.getLong(2)):0;
+                    nextBatch=same?r.getLong(3):0;
+                    if(previous!=null && !same) {
+                        org.slf4j.LoggerFactory.getLogger(FileStatusStore.class)
+                            .info("Changed file version; resetting checkpoint; reference={}, file={}",ref,name);
+                    }
+                }
+            }
+            if(offset<0||offset>total) throw new SQLException("Invalid stored checkpoint");
+            // Filename is the identity. Another filename may independently contribute identical content.
+            owned("UPDATE file_status SET content_sha256=?,total_records=?,checkpoint_offset=?,processed_records=?,next_batch=? WHERE reference_no=? AND file_name=? AND owner_token=?",hash,total,offset,offset,nextBatch,ref,name,owner);
+            // Do not commit the new fingerprint separately from source cleanup/first batch.
+            // If cleanup or the first batch fails, both the previous version and checkpoint survive.
+        }
+        /** Repair a historical full checkpoint whose source membership is incomplete. */
+        public void restartFromZero() throws SQLException {
+            owned("UPDATE file_status SET checkpoint_offset=0,processed_records=0,next_batch=0 WHERE reference_no=? AND file_name=? AND owner_token=?",ref,name,owner);
+            offset=0;nextBatch=0;
+        }
+        /** Call only after the batch writes, on THIS connection. Commit both or neither. */
+        public void advance(int end) throws SQLException {
+            if(end<=offset||end>total)throw new SQLException("Invalid batch checkpoint");
+            long next=nextBatch+1;
+            owned("UPDATE file_status SET checkpoint_offset=?,processed_records=?,next_batch=? WHERE reference_no=? AND file_name=? AND owner_token=?",end,end,next,ref,name,owner);
+            c.commit();offset=end;nextBatch=next;
+        }
+        /** Existing, fully verified pre-patch import: batch history is not fabricated. */
+        public void historicalDuplicate() throws SQLException {
+            if(offset!=0)throw new SQLException("Cannot replace a partial checkpoint");
+            owned("UPDATE file_status SET checkpoint_offset=?,processed_records=?,next_batch=0 WHERE reference_no=? AND file_name=? AND owner_token=?",total,total,ref,name,owner);
+            c.commit();offset=total;nextBatch=0;
+        }
+        public void imported() throws SQLException {
+            if(offset!=total)throw new SQLException("Records still pending");
+            owned("UPDATE file_status SET status='IMPORTED',last_error=NULL WHERE reference_no=? AND file_name=? AND owner_token=?",ref,name,owner);
+            c.commit();
+        }
+        public void completed(Long count) throws SQLException {
+            if(count==null||count!=total||offset!=total)throw new SQLException("Incomplete import");
+            owned("UPDATE file_status SET status='COMPLETED',owner_token=NULL,last_error=NULL WHERE reference_no=? AND file_name=? AND owner_token=? AND status='IMPORTED'",ref,name,owner);
+            c.commit();finished=true;
+        }
+        public void retry(String reason) throws SQLException {
+            c.rollback();
+            owned("UPDATE file_status SET status='RETRY',last_error=?,owner_token=NULL WHERE reference_no=? AND file_name=? AND owner_token=?",reason,ref,name,owner);
+            c.commit();finished=true;
+        }
+    }
+}
+
+================ upstox\UpstoxLogStore.java ================
+
+package com.example.dpd1.upstox;
+
+import java.sql.*;
+import tools.jackson.databind.*;
+import tools.jackson.databind.node.ArrayNode;
+import com.example.dpd1.status.FileStatusStore;
+import com.example.dpd1.status.FileVersionStore;
+
+@org.springframework.stereotype.Service
+public final class UpstoxLogStore {
+    public boolean save(String hash,String fileName,ArrayNode records,FileStatusStore.Attempt attempt) throws Exception {
+        attempt.prepare(hash,records.size());
+        Connection c=attempt.connection();
+        if(FileVersionStore.count(c,"SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND event_object_table='upstox_modification_log' AND trigger_name IN ('file_data_upstox_ai','file_data_upstox_au')")!=2)
+            throw new FileVersionStore.VersionConflict("Required Upstox BOID triggers missing");
+        var identity=FileVersionStore.open(c,FileVersionStore.Source.UPSTOX,fileName,hash,records.size(),attempt.offset());
+        String id=identity.sourceId();
+        long registryId=identity.registryId();
+        // Legacy imports could skip request IDs already present in a different file.
+        // Rebuild a full but incomplete historical checkpoint from the identical source file.
+        if(attempt.offset()==records.size() && attempt.offset()>0 &&
+                (FileVersionStore.count(c,"SELECT COUNT(*) FROM upstox_modification_log WHERE file_id=?",id)!=records.size()
+                 || FileVersionStore.count(c,"SELECT COUNT(*) FROM file_data_records WHERE file_registry_id=?",registryId)!=records.size())) {
+            attempt.restartFromZero();
+        }
+        if(attempt.offset()==0) {
+            // Both the previous contribution and checkpoint reset roll back if the first batch fails.
+            FileVersionStore.clearDetails(c,registryId);
+            FileVersionStore.update(c,"DELETE FROM upstox_modification_log WHERE file_id=?",id);
+        }
+        ObjectMapper mapper=new ObjectMapper();
+        try(PreparedStatement p=c.prepareStatement("INSERT INTO upstox_modification_log(request_id,boid,ucc,data,file_id) VALUES(?,?,?,?,?)")) {
+            while(attempt.offset()<records.size()) {
+                int end=attempt.offset()+Math.min(attempt.batchSize(),records.size()-attempt.offset());
+                for(int i=attempt.offset();i<end;i++) {
+                    JsonNode n=records.get(i);
+                    p.setString(1,n.path("requestId").asText());p.setString(2,n.path("boid").asText());
+                    p.setString(3,n.path("ucc").asText());p.setString(4,mapper.writeValueAsString(n));p.setString(5,id);
+                    p.addBatch();
+                }
+                p.executeBatch();p.clearBatch();attempt.advance(end);
+            }
+        }
+        if(FileVersionStore.count(c,"SELECT COUNT(*) FROM upstox_modification_log WHERE file_id=?",id)!=records.size()
+                || FileVersionStore.count(c,"SELECT COUNT(*) FROM file_data_records WHERE file_registry_id=?",registryId)!=records.size())
+            throw new SQLException("Upstox file or BOID detail count mismatch");
+        FileVersionStore.updateCounts(c,FileVersionStore.Source.UPSTOX,identity,records.size());
+        attempt.imported();return identity.inserted();
+    }
+}
+
+================ upstox\UpstoxLogImporter.java ================
+
+package com.example.dpd1.upstox;
+
+import com.example.dpd1.status.FileStatusStore;
+import com.example.dpd1.logs.LogArchive;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.*;
+import java.security.*;
+import java.util.HexFormat;
+import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.node.ArrayNode;
+
+@Component
+public final class UpstoxLogImporter {
+    private static final Logger log = LoggerFactory.getLogger(UpstoxLogImporter.class);
+    private final UpstoxLogStore store;
+    private final DataSource dataSource;
+    private final Path root;
+    private boolean initialized;
+
+    public UpstoxLogImporter(UpstoxLogStore store, DataSource dataSource,
+            @Value("${logs.root:C:/log}") String root) {
+        this.store = store; this.dataSource = dataSource;
+        this.root = Path.of(root).toAbsolutePath().normalize();
+    }
+
+    public synchronized void importFile(Path file, FileStatusStore.Attempt attempt) throws Exception {
+        log.info("UPSTOX processing file: {}",file.getFileName());
+        LogArchive.checkConflict(file, root.resolve("processed"));
+        if (!initialized) {
+            new ResourceDatabasePopulator(new ClassPathResource("upstox-schema.sql")).execute(dataSource);
+            initialized = true;
+        }
+        // Producers must publish by atomic rename and never edit published files.
+        Path snapshot = Files.createTempFile(root, ".upstox-", ".tmp");
+        try {
+            Files.copy(file, snapshot, StandardCopyOption.REPLACE_EXISTING);
+            String id = hash(snapshot);
+            ArrayNode records = new UpstoxLogReader().read(snapshot);
+            if (!id.equals(hash(file))) throw new IllegalStateException("Input changed");
+            boolean inserted = store.save(id, file.getFileName().toString(), records, attempt);
+            if (!id.equals(hash(file))) throw new IllegalStateException("Input changed after commit");
+            LogArchive.move(file, root.resolve("processed"));
+            attempt.completed((long) records.size());
+            log.info("Upstox import completed; records={}, newFile={}", records.size(), inserted);
+        } finally { Files.deleteIfExists(snapshot); }
+    }
+
+    private static String hash(Path path) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new DigestInputStream(Files.newInputStream(path), md)) {
+            in.transferTo(OutputStream.nullOutputStream());
+        }
+        return HexFormat.of().formatHex(md.digest());
+    }
+}
+
+================ upstox\UpstoxLogReader.java ================
+
+package com.example.dpd1.upstox;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.*;
+import tools.jackson.databind.*;
+import tools.jackson.databind.node.ArrayNode;
+
+public final class UpstoxLogReader {
+    private final ObjectMapper mapper = new ObjectMapper();
+    public ArrayNode read(Path file) throws IOException {
+        ArrayNode result = mapper.createArrayNode();
+        try (PushbackReader reader = new PushbackReader(Files.newBufferedReader(file, StandardCharsets.UTF_8), 1)) {
+            int first = reader.read();
+            if (first != -1 && first != 0xFEFF) reader.unread(first);
+            List<String> header = row(reader);
+            if (header == null || Collections.frequency(header, "data") != 1)
+                throw new IOException("Expected exactly one data column");
+            int index = header.indexOf("data");
+            List<String> fields;
+            long number = 1;
+            Set<String> ids = new HashSet<>();
+            while ((fields = row(reader)) != null) {
+                number++;
+                if (fields.size() == 1 && fields.get(0).isBlank()) continue;
+                if (fields.size() != header.size()) throw new IOException("Column count mismatch at CSV record " + number);
+                JsonNode data;
+                try { data = mapper.readTree(fields.get(index)); }
+                catch (RuntimeException e) { throw new IOException("Invalid JSON at CSV record " + number); }
+                if (data == null || !data.isObject()) throw new IOException("Expected JSON object at record " + number);
+                // Bank logs carry request ID and UCC in the outer CSV columns.
+                var object = (tools.jackson.databind.node.ObjectNode) data;
+                for (String key : List.of("requestId", "ucc")) {
+                    if (object.path(key).isMissingNode() || object.path(key).isNull()
+                            || (object.path(key).isString() && object.path(key).asText().isBlank())) {
+                        int column = header.indexOf(key.equals("requestId") ? "requestid" : "ucc");
+                        if (column >= 0 && !fields.get(column).isBlank()) {
+                            object.put(key, fields.get(column));
+                        }
+                    }
+                }
+                for (String key : List.of("requestId", "boid", "ucc")) {
+                    if (!data.path(key).isString() || data.path(key).asText().isBlank())
+                        throw new IOException("Missing " + key + " at record " + number);
+                }
+                if (!ids.add(data.path("requestId").asText())) throw new IOException("Duplicate requestId at record " + number);
+                result.add(data);
+            }
+        }
+        return result;
+    }
+    static List<String> row(PushbackReader reader) throws IOException {
+        return com.example.dpd1.logs.LogCsvRow.row(reader);
+    }
+}
+
+================ fyers\FyersLogStore.java ================
+
+package com.example.dpd1.fyers;
+
+import java.sql.*;
+import java.util.List;
+import com.example.dpd1.status.FileStatusStore;
+import com.example.dpd1.status.FileVersionStore;
+import org.springframework.stereotype.Component;
+
+@Component
+public final class FyersLogStore {
+    private static final String INSERT_AUDIT="INSERT INTO dpd1_audit_log(file_name,record_number,client_id,boid,pan,section,change_type,field_name,log_created_at,log_completed_at,old_value,new_value) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)";
+    public long save(String fileName,long size,String hash,List<FyersLogReader.AuditRecord> rows,FileStatusStore.Attempt attempt) throws Exception {
+        attempt.prepare(hash,rows.size());
+        Connection c=attempt.connection();
+        FileVersionStore.requireDetailTriggers(c);
+        FileVersionStore.requireClient(c,false,fileName);
+        if(FileVersionStore.count(c,"SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND event_object_table='dpd1_log_file' AND trigger_name IN ('registry_dpd1_log_file_ai','file_data_fyers_au')")!=2)
+            throw new FileVersionStore.VersionConflict("Required Fyers registry/data triggers missing");
+        try(PreparedStatement p=c.prepareStatement("INSERT INTO dpd1_log_file(file_name,file_size) VALUES(?,?) ON DUPLICATE KEY UPDATE file_size=VALUES(file_size)")) {p.setString(1,fileName);p.setLong(2,size);p.executeUpdate();}
+        try(PreparedStatement p=c.prepareStatement("UPDATE dpd1_log_file SET status='RUNNING',attempts=LEAST(CAST(attempts AS SIGNED)+1,2147483647),last_error=NULL WHERE file_name=?")){p.setString(1,fileName);p.executeUpdate();}
+        if(attempt.offset()==0) {
+            // First batch (or legacy file): rebuild the source rows atomically with first checkpoint.
+            try(PreparedStatement p=c.prepareStatement("DELETE FROM dpd1_audit_log WHERE file_name=?")){p.setString(1,fileName);p.executeUpdate();}
+        }
+        try(PreparedStatement p=c.prepareStatement(INSERT_AUDIT)) {
+            while(attempt.offset()<rows.size()) {
+                int end=attempt.offset()+Math.min(attempt.batchSize(),rows.size()-attempt.offset());
+                for(int i=attempt.offset();i<end;i++) {
+                    var r=rows.get(i);
+                    p.setString(1,fileName);p.setLong(2,r.rowNumber());p.setString(3,r.clientId());p.setString(4,r.boid());p.setString(5,r.pan());p.setString(6,r.section());p.setString(7,r.changeType());p.setString(8,r.fieldName());p.setTimestamp(9,r.createdAt());p.setTimestamp(10,r.completedAt());p.setString(11,r.oldValue());p.setString(12,r.newValue());p.addBatch();
+                }
+                p.executeBatch();p.clearBatch();
+                attempt.advance(end);
+            }
+        }
+        try(PreparedStatement p=c.prepareStatement("SELECT COUNT(*) FROM dpd1_audit_log WHERE file_name=?")) {p.setString(1,fileName);try(ResultSet rs=p.executeQuery()){if(!rs.next()||rs.getLong(1)!=rows.size())throw new SQLException("Fyers row count mismatch");}}
+        // The existing AFTER UPDATE trigger materializes file_data_records/file_data here.
+        try(PreparedStatement p=c.prepareStatement("UPDATE dpd1_log_file SET status='COMPLETED',rows_imported=?,last_error=NULL,owner_token=NULL WHERE file_name=?")) {p.setLong(1,rows.size());p.setString(2,fileName);p.executeUpdate();}
+        long registryId=FileVersionStore.registryId(c,"dpd1_log_file",fileName,fileName,2);
+        if(FileVersionStore.count(c,"SELECT COUNT(*) FROM file_data_records WHERE file_registry_id=?",registryId)!=rows.size()) throw new SQLException("Fyers detail count mismatch");
+        FileVersionStore.update(c,"UPDATE file_registry SET total_records=? WHERE id=?",rows.size(),registryId);
+        attempt.imported();return rows.size();
+    }
+}
+
+================ logs\CommonLogPoller.java ================
+
+package com.example.dpd1.logs;
+
+import com.example.dpd1.status.FileStatusStore;
+import com.example.dpd1.fyers.FyersLogImporter;
+import com.example.dpd1.upstox.UpstoxLogImporter;
+import java.io.IOException;
+import java.nio.charset.Charset;
+import java.nio.file.*;
+import java.util.Locale;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+/** The only scheduler that scans client log files. */
+@Component
+public final class CommonLogPoller {
+    private static final Logger log = LoggerFactory.getLogger(CommonLogPoller.class);
+    private final FyersLogImporter fyers;
+    private final UpstoxLogImporter upstox;
+    private final FileStatusStore fileStatus;
+    private final Path root;
+    private final Charset charset;
+    private final long quietMs;
+
+    public CommonLogPoller(FyersLogImporter fyers, UpstoxLogImporter upstox,
+            Environment env, FileStatusStore fileStatus) throws IOException {
+        this.fyers = fyers;
+        this.upstox = upstox;
+        this.fileStatus = fileStatus;
+        this.root = Path.of(env.getProperty("logs.root", "C:/log")).toAbsolutePath().normalize();
+        this.charset = Charset.forName(env.getProperty("dpd1.log-charset", "UTF-8"));
+        this.quietMs = env.getProperty("logs.quiet-ms", Long.class, 10000L);
+        Files.createDirectories(root.resolve("inbox"));
+        Files.createDirectories(root.resolve("processed"));
+    }
+
+    @Scheduled(fixedDelayString = "${logs.poll-ms:60000}")
+    public void poll() {
+        log.info("LOG scanning inbox: {}",root.resolve("inbox"));
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(root.resolve("inbox"))) {
+            for (Path file : files) {
+                try {
+                    if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+                        || !file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".csv")) continue;
+                    fileStatus.ready(2, file);
+                    if (System.currentTimeMillis() - Files.getLastModifiedTime(file).toMillis() < quietMs) continue;
+                    fileStatus.track(2, file, attempt -> {
+                        switch (LogFileRouter.detect(file, charset)) {
+                            case FYERS -> fyers.importFile(file, attempt);
+                            case UPSTOX -> upstox.importFile(file, attempt);
+                            case UNKNOWN -> {
+                                attempt.retry("UNKNOWN_CLIENT_FORMAT");
+                                log.warn("Unknown or ambiguous client CSV layout; input retained");
+                            }
+                        }
+                    });
+                } catch (Exception error) {
+                    // Avoid printing customer JSON and SQL parameter values.
+                    if(error instanceof com.example.dpd1.status.FileVersionStore.VersionConflict) log.error("Client log import deferred: {}",error.getMessage());
+                    else if(error instanceof java.sql.SQLException sql) log.error("Client log import failed; SQLState={}, errorCode={}",sql.getSQLState(),sql.getErrorCode());
+                    else log.error("Client log import failed; input retained; errorType={}", error.getClass().getSimpleName());
+                }
+            }
+        } catch (IOException error) {
+            log.error("Shared log scan failed; errorType={}", error.getClass().getSimpleName());
+        }
+    }
+}
+
+================ upstox-schema.sql ================
+
+CREATE TABLE IF NOT EXISTS upstox_log_file (
+ id CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+ file_name VARCHAR(255) NOT NULL,
+ UNIQUE KEY uq_upstox_file_name (file_name),
+ record_count INT NOT NULL,
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS upstox_modification_log (
+ request_id VARCHAR(255) COLLATE utf8mb4_bin NOT NULL,
+ boid VARCHAR(32) NOT NULL,
+ ucc VARCHAR(64) NOT NULL,
+ data JSON NOT NULL,
+ file_id CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY (file_id, request_id),
+ INDEX ix_upstox_request_id (request_id),
+ INDEX idx_boid (boid), INDEX idx_ucc (ucc),
+ FOREIGN KEY (file_id) REFERENCES upstox_log_file(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+================ application.yml ================
+
+
+spring:
+  application:
+    name: modclose
+
+  main:
+    web-application-type: servlet
+    banner-mode: off
+
+  # datasource:
+  #   url: ${DB_URL:jdbc:mysql://localhost:3306/dpd1?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&connectTimeout=10000&socketTimeout=60000}
+  #   username: ${DB_USER:root}
+  #   password: ${DB_PASSWORD:root}
+
+  #   hikari:
+  #     maximum-pool-size: 8
+  #     connection-timeout: 10000
+  spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/secmark-modclose?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&connectTimeout=10000&socketTimeout=60000}
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:root}
+
+    hikari:
+      maximum-pool-size: 8
+      connection-timeout: 10000
+
+  sql:
+    init:
+      mode: always
+
+  jdbc:
+    template:
+      query-timeout: 30s
+
+# ==================================================
+# Common Storage Configuration
+# Change only this root when moving to another device
+# ==================================================
+storage:
+#   root: ${APP_STORAGE_ROOT:C:/}    // Creates folders directly under the C drive by default
+# //Creates folders inside the application's working directory by default
+ root: ${APP_STORAGE_ROOT:./modclose} 
+# ==================================================
+# Common Batch Processing Configuration
+# ==================================================
+processing:
+  batch-size: 500
+
+# ==================================================
+# DPD1 Configuration
+# ==================================================
+dpd1:
+  root: ${storage.root}/ddp1
+  poll-ms: 60000
+  log-charset: UTF-8
+  max-attempts: 3
+  batch-attempts: 3
+  stream-attempts: 3
+  quiet-ms: 10000
+  charset: UTF-8
+
+# ==================================================
+# Common Client Log Configuration
+# Fyers, Upstox and future supported clients
+# ==================================================
+logs:
+  root: ${storage.root}/log
+  poll-ms: 60000
+  quiet-ms: 10000
+
+# ==================================================
+# Nominee Registry Configuration
+# ==================================================
+nominee:
+  enabled: true
+  root: ${storage.root}/nomineeRegistry
+  poll-ms: 60000
+  quiet-ms: 10000
+
+# ==================================================
+# DDPI Registry Configuration
+# ==================================================
+ddpi:
+  enabled: true
+  root: ${storage.root}/ddpiRegistry
+  poll-ms: 60000
+  quiet-ms: 10000
+
+# ==================================================
+# Server Configuration
+# ==================================================
+server:
+  port: -1
+
+# ==================================================
+# Monitoring Configuration
+# ==================================================
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9091}
+    address: 127.0.0.1
+
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+
+  endpoint:
+    health:
+      show-details: never
+
+  metrics:
+    tags:
+      application: modclose
+
+# ==================================================
+# Application Logging Configuration
+# ==================================================
+logging:
+  structured:
+    format:
+      console: logstash
+      file: logstash
+
+  file:
+    name: ${DPD1_LOG_FILE:./logs/dpd1.jsonl}
+
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 7
+      total-size-cap: 100MB

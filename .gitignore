@@ -1,0 +1,43 @@
+target/
+data/
+logs/
+.env
+.idea/
+
+
+# Java
+target/
+*.class
+*.jar
+
+# React
+node_modules/
+dist/
+build/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Application data
+data/
+local-test-samples/
+inbox/
+processed/
+log-inbox/
+log-processed/
+pdf-inbox/
+pdf-processed/
+logs/
+*.log
+
+# Credentials
+.env
+.env.*
+application-local.properties
+application-local.yml
+
+# Temporary files
+*.zip
+*.tmp

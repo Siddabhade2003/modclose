@@ -1,0 +1,648 @@
+<scrapper>
+    <findTemplate text="Demat Debit &amp; Pledge Instructions (DDPI)" page="2" templateName="DDPI" />
+    <findTemplate text="Demat Debit and Pledge Instructions (DDPI)" page="2" templateName="DDPI" />
+    <findTemplate text="Demat Debit and Pledge Instruction (DDPI)" page="2" templateName="DDPI" />
+    <findTemplate text="TRADING AND DEMAT ACCOUNT RELATED DETAILS" page="3" templateName="ReKyc" />
+    <findTemplate text="UCC Date (dd/mm/yyyy)" page="1" templateName="UpstoxModification" />
+    <findTemplate text="FORM FOR NOMINATION" page="1" templateName="UpstoxNomination" />
+
+    <template name="UpstoxModification" mainPageText="UCC Date (dd/mm/yyyy)">
+        <!-- Common identification values -->
+        <field name="uccCode" fieldRole="uccCode" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="UCC Date (dd/mm/yyyy)"
+                      tableIndex="1"
+                      rowIndex="0"
+                      cellIndex="1"
+                      extractRegexText="([A-Z0-9]{6,8})" />
+            </rules>
+        </field>
+        <field name="modificationDate" fieldRole="modificationDate" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="UCC Date (dd/mm/yyyy)"
+                      tableIndex="1"
+                      rowIndex="0"
+                      cellIndex="3"
+                      cellIndexEnd="10"
+                      removeChars="\s"
+                      extractRegexText="(\d{8})" />
+            </rules>
+        </field>
+        <field name="dpId" fieldRole="dpId" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="UCC Date (dd/mm/yyyy)"
+                      tableIndex="2"
+                      rowIndex="0"
+                      cellIndex="1"
+                      cellIndexEnd="8"
+                      removeChars="\s"
+                      extractRegexText="(\d{6,8})" />
+            </rules>
+        </field>
+        <field name="clientId" fieldRole="clientId" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="UCC Date (dd/mm/yyyy)"
+                      tableIndex="2"
+                      rowIndex="0"
+                      cellIndex="10"
+                      cellIndexEnd="17"
+                      removeChars="\s"
+                      extractRegexText="(\d{6,12})" />
+            </rules>
+        </field>
+        <field name="pan" fieldRole="pan" engine="itext">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="UCC Date (dd/mm/yyyy)"
+                      expression="(?is)PAN\s*([A-Z]{5}\s*\d{4}\s*[A-Z])"
+                      removeChars="\s" />
+            </rules>
+        </field>
+        <field name="name" fieldRole="name" engine="itext">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Name of First / Sole Holder"
+                      expression="(?is)Name of First / Sole Holder\s*(.*?)(?=\s*Name of Second Holder|\s*Name of Third Holder|\s*\*Change in Address)" />
+            </rules>
+        </field>
+
+        <!-- Correspondence address: each form section is a separate Tabula table. -->
+        <field name="correspondenceExistingAddressLine1" fieldRole="correspondenceExistingAddressLine1" engine="itext">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Existing Correspondence Address"
+                      expression="(?is)Existing Correspondence Address\s*:\s*(.*?)\s*(?:\d{6}\s*)?Pincode\s*:" />
+            </rules>
+        </field>
+        <field name="correspondenceNewAddressLine1" fieldRole="correspondenceNewAddressLine1" engine="itext">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="New Correspondence Address"
+                      expression="(?is)New Correspondence Address\s*:\s*(.*?)\s*(?:\d{6}\s*)?Pincode\s*:" />
+            </rules>
+        </field>
+        <field name="correspondenceExistingPinCode" fieldRole="correspondenceExistingPinCode" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Existing Correspondence Address"
+                      tableIndex="14"
+                      rowIndex="0"
+                      cellIndex="0"
+                      extractRegexText="(?is)Existing Correspondence Address.*?Pincode\s*:\s*(\d{6})" />
+            </rules>
+        </field>
+        <field name="correspondenceNewPinCode" fieldRole="correspondenceNewPinCode" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="New Correspondence Address"
+                      tableIndex="16"
+                      rowIndex="0"
+                      cellIndex="0"
+                      extractRegexText="(?is)New Correspondence Address.*?Pincode\s*:\s*(\d{6})" />
+            </rules>
+        </field>
+        <field name="correspondenceExistingState" fieldRole="correspondenceExistingState" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Existing Correspondence Address"
+                      tableIndex="14"
+                      rowIndex="0"
+                      cellIndex="0"
+                      extractRegexText="(?is)Existing Correspondence Address.*?State\s*:\s*(.*?)\s*City\s*:" />
+            </rules>
+        </field>
+        <field name="correspondenceNewState" fieldRole="correspondenceNewState" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="New Correspondence Address"
+                      tableIndex="16"
+                      rowIndex="0"
+                      cellIndex="0"
+                      extractRegexText="(?is)New Correspondence Address.*?State\s*:\s*(.*?)\s*City\s*:" />
+            </rules>
+        </field>
+        <field name="correspondenceExistingCity" fieldRole="correspondenceExistingCity" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Existing Correspondence Address"
+                      tableIndex="14"
+                      rowIndex="0"
+                      cellIndex="0"
+                      extractRegexText="(?is)City\s*:\s*(.*?)\s*Old Email\s*:" />
+            </rules>
+        </field>
+        <field name="correspondenceNewCity" fieldRole="correspondenceNewCity" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="New Correspondence Address"
+                      tableIndex="16"
+                      rowIndex="0"
+                      cellIndex="0"
+                      extractRegexText="(?is)City\s*:\s*(.*?)\s*New Email\s*:" />
+            </rules>
+        </field>
+
+        <!-- Permanent address: existing values are the old values; new values are the requested values. -->
+        <field name="permanentExistingAddressLine1" fieldRole="permanentExistingAddressLine1" engine="itext">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Existing Permanent Address"
+                      expression="(?is)Existing Permanent Address\s*:\s*(.*?)\s*(?:\d{6}\s*)?Pincode\s*:" />
+            </rules>
+        </field>
+        <field name="permanentNewAddressLine1" fieldRole="permanentNewAddressLine1" engine="itext">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="New Permanent Address"
+                      expression="(?is)New Permanent Address\s*:\s*(.*?)\s*(?:\d{6}\s*)?Pincode\s*:" />
+            </rules>
+        </field>
+        <field name="permanentExistingPinCode" fieldRole="permanentExistingPinCode" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Existing Permanent Address"
+                      tableIndex="15"
+                      rowIndex="0"
+                      cellIndex="0"
+                      extractRegexText="(?is)Existing Permanent Address.*?Pincode\s*:\s*(\d{6})" />
+            </rules>
+        </field>
+        <field name="permanentNewPinCode" fieldRole="permanentNewPinCode" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="New Permanent Address"
+                      tableIndex="17"
+                      rowIndex="0"
+                      cellIndex="0"
+                      extractRegexText="(?is)New Permanent Address.*?Pincode\s*:\s*(\d{6})" />
+            </rules>
+        </field>
+        <field name="permanentExistingState" fieldRole="permanentExistingState" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Existing Permanent Address"
+                      tableIndex="15"
+                      rowIndex="0"
+                      cellIndex="0"
+                      extractRegexText="(?is)Existing Permanent Address.*?State\s*:\s*(.*?)\s*City\s*:" />
+            </rules>
+        </field>
+        <field name="permanentNewState" fieldRole="permanentNewState" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="New Permanent Address"
+                      tableIndex="17"
+                      rowIndex="0"
+                      cellIndex="0"
+                      extractRegexText="(?is)New Permanent Address.*?State\s*:\s*(.*?)\s*City\s*:" />
+            </rules>
+        </field>
+        <field name="permanentExistingCity" fieldRole="permanentExistingCity" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Existing Permanent Address"
+                      tableIndex="15"
+                      rowIndex="0"
+                      cellIndex="0"
+                      extractRegexText="(?is)City\s*:\s*(.*?)\s*Old Email\s*:" />
+            </rules>
+        </field>
+        <field name="permanentNewCity" fieldRole="permanentNewCity" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="New Permanent Address"
+                      tableIndex="17"
+                      rowIndex="0"
+                      cellIndex="0"
+                      extractRegexText="(?is)City\s*:\s*(.*?)\s*New Email\s*:" />
+            </rules>
+        </field>
+
+        <!-- Contact changes appear in the Existing Details and New Details columns. -->
+        <field name="existingMobileNumber" fieldRole="existingMobileNumber" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Existing Details"
+                      tableIndex="18"
+                      rowIndex="1"
+                      cellIndex="2"
+                      extractRegexText="(?&lt;!\d)(\d{10})(?!\d)" />
+            </rules>
+        </field>
+        <field name="newMobileNumber" fieldRole="newMobileNumber" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="New Details"
+                      tableIndex="18"
+                      rowIndex="1"
+                      cellIndex="3"
+                      extractRegexText="(?&lt;!\d)(\d{10})(?!\d)" />
+            </rules>
+        </field>
+        <field name="existingEmailID" fieldRole="existingEmailID" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Existing Details"
+                      tableIndex="18"
+                      rowIndex="1"
+                      cellIndex="2"
+                      extractRegexText="([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})" />
+            </rules>
+        </field>
+        <field name="newEmailID" fieldRole="newEmailID" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="New Details"
+                      tableIndex="18"
+                      rowIndex="1"
+                      cellIndex="3"
+                      extractRegexText="([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})" />
+            </rules>
+        </field>
+
+        <!-- Bank attributes requested by the Upstox sheet. -->
+        <field name="bankExistingAccountNumber" fieldRole="bankExistingAccountNumber" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Existing Details"
+                      tableIndex="18"
+                      rowIndex="1"
+                      cellIndex="2"
+                      extractRegexText="(?i)Account\s*No\.?\s*:\s*(\d{6,18})" />
+            </rules>
+        </field>
+        <field name="bankNewAccountNumber" fieldRole="bankNewAccountNumber" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="New Details"
+                      tableIndex="18"
+                      rowIndex="1"
+                      cellIndex="3"
+                      extractRegexText="(?i)Account\s*No\.?\s*:\s*(\d{6,18})" />
+            </rules>
+        </field>
+        <field name="bankExistingIfsc" fieldRole="bankExistingIfsc" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Existing Details"
+                      tableIndex="18"
+                      rowIndex="1"
+                      cellIndex="2"
+                      extractRegexText="(?i)IFSC Code\s*:\s*([A-Z]{4}0[A-Z0-9]{6})" />
+            </rules>
+        </field>
+        <field name="bankNewIfsc" fieldRole="bankNewIfsc" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="New Details"
+                      tableIndex="18"
+                      rowIndex="1"
+                      cellIndex="3"
+                      extractRegexText="(?i)IFSC Code\s*:\s*([A-Z]{4}0[A-Z0-9]{6})" />
+            </rules>
+        </field>
+
+        <!-- Upstox account-modification forms carry the e-sign at the bottom of page 1. -->
+        <field name="eSignPresent" fieldRole="eSignPresent" engine="itext">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="UCC Date (dd/mm/yyyy)"
+                      type="eSignStatus" />
+            </rules>
+        </field>
+        <field name="esignName" fieldRole="esignName" engine="itext">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="UCC Date (dd/mm/yyyy)"
+                      type="eSign" />
+            </rules>
+        </field>
+        <field name="esignDate" fieldRole="esignDate" engine="itext">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="UCC Date (dd/mm/yyyy)"
+                      type="eSignDate" />
+            </rules>
+        </field>
+    </template>
+
+
+    
+    <!-- Standalone Upstox nomination form (separate from the account-modification form). -->
+    <template name="UpstoxNomination" mainPageText="FORM FOR NOMINATION">
+        <field name="modificationDate" fieldRole="modificationDate" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="DATE"
+                      tableIndex="0"
+                      rowIndex="1"
+                      cellIndex="1"
+                      cellIndexEnd="9"
+                      removeChars="[^0-9]"
+                      extractRegexText="(\d{8})" />
+            </rules>
+        </field>
+        <field name="nominationDate" fieldRole="nominationDate" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="DATE"
+                      tableIndex="0"
+                      rowIndex="1"
+                      cellIndex="1"
+                      cellIndexEnd="9"
+                removeChars="[^0-9]"
+                      extractRegexText="(\d{8})" />
+            </rules>
+        </field>
+        <field name="dpId" fieldRole="dpId" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="DATE"
+                      tableIndex="0"
+                      rowIndex="1"
+                      cellIndex="10"
+                      extractRegexText="(\d{8})" />
+            </rules>
+        </field>
+        <field name="name" fieldRole="name" engine="tabula">
+            <rules>
+                <rule pageNumber="2"
+                      verifyText="Name(s) of Holder(s)"
+                      tableIndex="1"
+                      rowIndex="1"
+                      cellIndex="1" />
+            </rules>
+        </field>
+
+        <field name="nominee1Name" fieldRole="nominee1Name" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Nomination Details"
+                      tableIndex="0"
+                      rowIndex="6"
+                      cellIndex="1" />
+            </rules>
+        </field>
+        <field name="nominee1Relationship" fieldRole="nominee1Relationship" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Nomination Details"
+                      tableIndex="0"
+                      rowIndex="6"
+                      cellIndex="3" />
+            </rules>
+        </field>
+        <field name="nominee1DateOfBirth" fieldRole="nominee1DateOfBirth" engine="tabula">
+            <rules>
+                <rule pageNumber="2"
+                      verifyText="D.O.B. OF NOMINEE"
+                      tableIndex="0"
+                      rowIndex="1"
+                      cellIndex="3" />
+            </rules>
+        </field>
+
+        <field name="nominee2Name" fieldRole="nominee2Name" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Nomination Details"
+                      tableIndex="0"
+                      rowIndex="7"
+                      cellIndex="1" />
+            </rules>
+        </field>
+        <field name="nominee2Relationship" fieldRole="nominee2Relationship" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Nomination Details"
+                      tableIndex="0"
+                      rowIndex="7"
+                      cellIndex="3" />
+            </rules>
+        </field>
+        <field name="nominee2DateOfBirth" fieldRole="nominee2DateOfBirth" engine="tabula">
+            <rules>
+                <rule pageNumber="2"
+                      verifyText="D.O.B. OF NOMINEE"
+                      tableIndex="0"
+                      rowIndex="2"
+                      cellIndex="3" />
+            </rules>
+        </field>
+
+        <field name="nominee3Name" fieldRole="nominee3Name" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Nomination Details"
+                      tableIndex="0"
+                      rowIndex="8"
+                      cellIndex="1" />
+            </rules>
+        </field>
+        <field name="nominee3Relationship" fieldRole="nominee3Relationship" engine="tabula">
+            <rules>
+                <rule pageNumber="1"
+                      verifyText="Nomination Details"
+                      tableIndex="0"
+                      rowIndex="8"
+                      cellIndex="3" />
+            </rules>
+        </field>
+        <field name="nominee3DateOfBirth" fieldRole="nominee3DateOfBirth" engine="tabula">
+            <rules>
+                <rule pageNumber="2"
+                      verifyText="D.O.B. OF NOMINEE"
+                      tableIndex="0"
+                      rowIndex="3"
+                      cellIndex="3" />
+            </rules>
+        </field>
+
+        <field name="eSignPresent" fieldRole="eSignPresent" engine="itext">
+            <rules>
+                <rule pageNumber="ANY"
+                      verifyText="FORM FOR NOMINATION"
+                      type="eSignStatus" />
+            </rules>
+        </field>
+        <field name="eSignName" fieldRole="eSignName" engine="itext">
+            <rules>
+                <rule pageNumber="ANY"
+                      verifyText="FORM FOR NOMINATION"
+                      type="eSign" />
+            </rules>
+        </field>
+        <field name="eSignDate" fieldRole="eSignDate" engine="itext">
+            <rules>
+                <rule pageNumber="ANY"
+                      verifyText="FORM FOR NOMINATION"
+                      type="eSignDate" />
+            </rules>
+        </field>
+        <field name="receivedDate" fieldRole="receivedDate" engine="itext">
+            <rules>
+                <rule pageNumber="ANY"
+                      verifyText="Received"
+                      expression="(?is)(?:Received(?:\s+Date)?|Date\s+Received)\s*:?\s*(\d{2}[-/.]\d{2}[-/.]\d{4})" />
+            </rules>
+        </field>
+    </template>
+<!-- ReKyc signature details are on page 3 of the existing Upstox form. -->
+    <template name="ReKyc" mainPageText="TRADING AND DEMAT ACCOUNT RELATED DETAILS">
+        <field name="eSignPresent" fieldRole="eSignPresent" engine="itext">
+            <rules><rule pageNumber="3" verifyText="TRADING AND DEMAT ACCOUNT RELATED DETAILS" type="eSignStatus" /></rules>
+        </field>
+        <field name="eSignName" fieldRole="eSignName" engine="itext">
+            <rules><rule pageNumber="3" verifyText="TRADING AND DEMAT ACCOUNT RELATED DETAILS" type="eSign" /></rules>
+        </field>
+        <field name="eSignDate" fieldRole="eSignDate" engine="itext">
+            <rules><rule pageNumber="3" verifyText="TRADING AND DEMAT ACCOUNT RELATED DETAILS" type="eSignDate" /></rules>
+        </field>
+        <field name="eSignPageNumber" fieldRole="eSignPageNumber" engine="itext">
+            <rules><rule pageNumber="3" verifyText="PAGE 3" expression="(?i)PAGE\s+(\d+)" /></rules>
+        </field>
+        <field name="reKycModificationDate" fieldRole="reKycModificationDate" engine="itext">
+            <rules><rule pageNumber="2" verifyText="Applicant Declaration" expression="(?is)\bDate\s+(\d{2}/\d{2}/\d{4})" /></rules>
+        </field>
+        <field name="reKycCorrespondenceAddressPage1" fieldRole="reKycCorrespondenceAddressPage1" engine="itext">
+            <rules><rule pageNumber="1" verifyText="ADDRESS FOR RESIDENCE/CORRESPONDENCE" expression="(?is)(ADDRESS FOR RESIDENCE/CORRESPONDENCE\s*:.*?)(?=PERMANENT ADDRESS OF RESIDENT APPLICANT)" /></rules>
+        </field>
+        <field name="reKycPermanentAddressPage1" fieldRole="reKycPermanentAddressPage1" engine="itext">
+            <rules><rule pageNumber="1" verifyText="PERMANENT ADDRESS OF RESIDENT APPLICANT" expression="(?is)(PERMANENT ADDRESS OF RESIDENT APPLICANT.*?:\s*.*?)(?=PROOF OF ADDRESS)" /></rules>
+        </field>
+        <field name="reKycAddressProofSelectionsPage1" fieldRole="reKycAddressProofSelectionsPage1" engine="itext">
+            <rules><rule pageNumber="1" verifyText="PROOF OF ADDRESS" expression="(?is)(PROOF OF ADDRESS.*?)(?=Identification Number)" /></rules>
+        </field>
+        <field name="reKycCorrespondenceCityPage1" fieldRole="reKycCorrespondenceCityPage1" engine="itext">
+            <rules><rule pageNumber="1" verifyText="ADDRESS FOR RESIDENCE/CORRESPONDENCE" expression="(?is)ADDRESS FOR RESIDENCE/CORRESPONDENCE.*?CITY/TOWN/VILLAGE\s*(.*?)\s*STATE" /></rules>
+        </field>
+        <field name="reKycCorrespondenceStatePage1" fieldRole="reKycCorrespondenceStatePage1" engine="itext">
+            <rules><rule pageNumber="1" verifyText="ADDRESS FOR RESIDENCE/CORRESPONDENCE" expression="(?is)ADDRESS FOR RESIDENCE/CORRESPONDENCE.*?STATE\s*(.*?)\s*PIN CODE" /></rules>
+        </field>
+        <field name="reKycCorrespondencePinCodePage1" fieldRole="reKycCorrespondencePinCodePage1" engine="itext">
+            <rules><rule pageNumber="1" verifyText="ADDRESS FOR RESIDENCE/CORRESPONDENCE" expression="(?is)ADDRESS FOR RESIDENCE/CORRESPONDENCE.*?PIN CODE\s*(\d{6})" /></rules>
+        </field>
+        <field name="reKycCorrespondenceDistrictPage1" fieldRole="reKycCorrespondenceDistrictPage1" engine="itext">
+            <rules><rule pageNumber="1" verifyText="ADDRESS FOR RESIDENCE/CORRESPONDENCE" expression="(?is)ADDRESS FOR RESIDENCE/CORRESPONDENCE.*?DISTRICT\s*(.*?)\s*COUNTRY" /></rules>
+        </field>
+        <field name="reKycCorrespondenceCountryPage1" fieldRole="reKycCorrespondenceCountryPage1" engine="itext">
+            <rules><rule pageNumber="1" verifyText="ADDRESS FOR RESIDENCE/CORRESPONDENCE" expression="(?is)ADDRESS FOR RESIDENCE/CORRESPONDENCE.*?COUNTRY\s*(.*?)(?=PERMANENT ADDRESS OF RESIDENT APPLICANT)" /></rules>
+        </field>
+        <field name="reKycPermanentCityPage1" fieldRole="reKycPermanentCityPage1" engine="itext">
+            <rules><rule pageNumber="1" verifyText="PERMANENT ADDRESS OF RESIDENT APPLICANT" expression="(?is)PERMANENT ADDRESS OF RESIDENT APPLICANT.*?CITY/TOWN/VILLAGE\s*(.*?)\s*STATE" /></rules>
+        </field>
+        <field name="reKycPermanentStatePage1" fieldRole="reKycPermanentStatePage1" engine="itext">
+            <rules><rule pageNumber="1" verifyText="PERMANENT ADDRESS OF RESIDENT APPLICANT" expression="(?is)PERMANENT ADDRESS OF RESIDENT APPLICANT.*?STATE\s*(.*?)\s*PIN CODE" /></rules>
+        </field>
+        <field name="reKycPermanentPinCodePage1" fieldRole="reKycPermanentPinCodePage1" engine="itext">
+            <rules><rule pageNumber="1" verifyText="PERMANENT ADDRESS OF RESIDENT APPLICANT" expression="(?is)PERMANENT ADDRESS OF RESIDENT APPLICANT.*?PIN CODE\s*(\d{6})" /></rules>
+        </field>
+        <field name="reKycPermanentDistrictPage1" fieldRole="reKycPermanentDistrictPage1" engine="itext">
+            <rules><rule pageNumber="1" verifyText="PERMANENT ADDRESS OF RESIDENT APPLICANT" expression="(?is)PERMANENT ADDRESS OF RESIDENT APPLICANT.*?DISTRICT\s*(.*?)\s*COUNTRY" /></rules>
+        </field>
+        <field name="reKycPermanentCountryPage1" fieldRole="reKycPermanentCountryPage1" engine="itext">
+            <rules><rule pageNumber="1" verifyText="PERMANENT ADDRESS OF RESIDENT APPLICANT" expression="(?is)PERMANENT ADDRESS OF RESIDENT APPLICANT.*?COUNTRY\s*(.*?)(?=PROOF OF ADDRESS)" /></rules>
+        </field>
+        <field name="reKycEmailPage2" fieldRole="reKycEmailPage2" engine="itext">
+            <rules><rule pageNumber="2" verifyText="EMAIL ID" expression="(?is)EMAIL ID\.?\s*([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})" /></rules>
+        </field>
+        <field name="reKycMobilePage2" fieldRole="reKycMobilePage2" engine="itext">
+            <rules><rule pageNumber="2" verifyText="MOBILE NO." expression="(?is)MOBILE NO\.?\s*(\d{10})" /></rules>
+        </field>
+        <field name="reKycWetSignatureAreaPage2" fieldRole="reKycWetSignatureAreaPage2" engine="itext">
+            <rules><rule pageNumber="2" verifyText="Applicant Wet Signature" expression="(?is)(Applicant Wet Signature)" /></rules>
+        </field>
+        <field name="reKycBankDetailsPage3" fieldRole="reKycBankDetailsPage3" engine="itext">
+            <rules><rule pageNumber="3" verifyText="PRIMARY BANKING ACCOUNT" expression="(?is)(PRIMARY BANKING ACCOUNT.*?)(?=SECTION B)" /></rules>
+        </field>
+        <field name="reKycIncomeDetailsPage3" fieldRole="reKycIncomeDetailsPage3" engine="itext">
+            <rules><rule pageNumber="3" verifyText="GROSS ANNUAL INCOME DETAILS" expression="(?is)(GROSS ANNUAL INCOME DETAILS.*?)(?=NET WORTH AS ON DATE)" /></rules>
+        </field>
+    </template>
+
+    <!-- Upstox DDPI packet: stamp duty confirmation, DDPI clauses, and client/date details. -->
+    <template name="DDPI" mainPageText="DDPI">
+        <field name="boId" fieldRole="boId" engine="itext">
+            <rules>
+                <rule pageNumber="3" verifyText="Demat DP ID &amp; Client ID"
+                      expression="(?is)Demat\s+DP\s+ID\s*&amp;\s*Client\s+ID.*?(\d{16})" />
+            </rules>
+        </field>
+        <field name="uccCode" fieldRole="uccCode" engine="itext">
+            <rules>
+                <rule pageNumber="3" verifyText="Trading Code"
+                      expression="(?is)Trading\s+Code\s+([A-Z0-9]{6,12})" />
+            </rules>
+        </field>
+        <field name="esignDate" fieldRole="esignDate" engine="itext">
+            <rules><rule pageNumber="2" verifyText="DDPI" type="eSignDate" /></rules>
+        </field>
+        <field name="receivedDate" fieldRole="receivedDate" engine="itext">
+            <rules>
+                <rule pageNumber="ANY" verifyText="Received"
+                      expression="(?i)(?:Received\s+Date|Date\s+Received|Received\s+On)\s*[:\-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{4})" />
+            </rules>
+        </field>
+        <field name="esignStampPaperDate" fieldRole="esignStampPaperDate" engine="itext">
+            <rules>
+                <rule pageNumber="1" verifyText="Issued Date"
+                      expression="(?i)Issued\s+Date\s*[:\-]?\s*(\d{1,2}[-/.]\d{1,2}[-/.]\d{4})" />
+            </rules>
+        </field>
+        <field name="esignStampPaperName" fieldRole="esignStampPaperName" engine="itext">
+            <rules>
+                <rule pageNumber="1" verifyText="Second Party"
+                      expression="(?is)Second\s+Party\s+(.*?)(?=\s+Stamp\s+Duty\s+Paid\s+By)" />
+            </rules>
+        </field>
+        <field name="stampPaperDocumentType" fieldRole="stampPaperDocumentType" engine="itext">
+            <rules>
+                <rule pageNumber="1" verifyText="Stamp Duty Payment Details"
+                      expression="(?is)(This is payment confirmation challan\s*\(not an eStamp Certificate\)|Document Type\s+.*?)(?=\s*(?:Certificate No\.|Description|$))" />
+            </rules>
+        </field>
+        <field name="ddpiClientName" fieldRole="ddpiClientName" engine="itext">
+            <rules>
+                <rule pageNumber="3" verifyText="This DDPI document is made"
+                      expression="(?is)Client\s+Name\s+(.*?)\s+(?:Demat\s+DP\s+ID|Date)" />
+            </rules>
+        </field>
+        <field name="ddpiModificationDate" fieldRole="ddpiModificationDate" engine="itext">
+            <rules>
+                <rule pageNumber="3" verifyText="This DDPI document is made"
+                      expression="(?is)This\s+DDPI\s+document\s+is\s+made.*?\bDate\s+(\d{1,2}/\d{1,2}/\d{4})\s+Place" />
+            </rules>
+        </field>
+
+        <!-- Capture the signer and timestamp for each clause separately when present. -->
+        <field name="esignNameTransfer" fieldRole="esignNameTransfer" engine="itext">
+            <rules><rule pageNumber="2" verifyText="Transfer of securities" type="eSign" signatureIndex="0" /></rules>
+        </field>
+        <field name="esigndateTransfer" fieldRole="esigndateTransfer" engine="itext">
+            <rules><rule pageNumber="2" verifyText="Transfer of securities" type="eSignDate" signatureIndex="0" /></rules>
+        </field>
+        <field name="esignNamePledging" fieldRole="esignNamePledging" engine="itext">
+            <rules><rule pageNumber="2" verifyText="Pledging / re-pledging" type="eSign" signatureIndex="1" /></rules>
+        </field>
+        <field name="esigndatePledging" fieldRole="esigndatePledging" engine="itext">
+            <rules><rule pageNumber="2" verifyText="Pledging / re-pledging" type="eSignDate" signatureIndex="1" /></rules>
+        </field>
+        <field name="esignNameMutualFund" fieldRole="esignNameMutualFund" engine="itext">
+            <rules><rule pageNumber="2" verifyText="Mutual Fund transactions" type="eSign" signatureIndex="2" /></rules>
+        </field>
+        <field name="esigndateMutualFund" fieldRole="esigndateMutualFund" engine="itext">
+            <rules><rule pageNumber="2" verifyText="Mutual Fund transactions" type="eSignDate" signatureIndex="2" /></rules>
+        </field>
+        <field name="esignNameTendering" fieldRole="esignNameTendering" engine="itext">
+            <rules><rule pageNumber="2" verifyText="Tendering shares in open offers" type="eSign" signatureIndex="3" /></rules>
+        </field>
+        <field name="esigndateTendering" fieldRole="esigndateTendering" engine="itext">
+            <rules><rule pageNumber="2" verifyText="Tendering shares in open offers" type="eSignDate" signatureIndex="3" /></rules>
+        </field>
+    </template>
+
+</scrapper>

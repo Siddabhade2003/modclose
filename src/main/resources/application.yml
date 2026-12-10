@@ -1,0 +1,143 @@
+
+spring:
+  application:
+    name: modclose
+
+  main:
+    web-application-type: servlet
+    banner-mode: off
+
+  # datasource:
+  #   url: ${DB_URL:jdbc:mysql://localhost:3306/dpd1?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&connectTimeout=10000&socketTimeout=60000}
+  #   username: ${DB_USER:root}
+  #   password: ${DB_PASSWORD:root}
+
+  #   hikari:
+  #     maximum-pool-size: 8
+  #     connection-timeout: 10000
+    
+  datasource:
+    #url: ${DB_URL:jdbc:mysql://localhost:3306/secmark-modclose?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&connectTimeout=10000&socketTimeout=60000} // changed due to db timeout so changed to socketTimeout=660000.
+    url: ${DB_URL:jdbc:mysql://localhost:3306/secmark-modclose?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&connectTimeout=10000&socketTimeout=660000}
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:root}
+
+    hikari:
+      maximum-pool-size: 8
+      connection-timeout: 10000
+
+  sql:
+    init:
+      mode: always
+
+  jdbc:
+    template:
+      #query-timeout: 30s
+        query-timeout: 10m
+
+# ==================================================
+# Common Storage Configuration
+# Change only this root when moving to another device
+# ==================================================
+storage:
+#   root: ${APP_STORAGE_ROOT:C:/}    // Creates folders directly under the C drive by default
+# //Creates folders inside the application's working directory by default
+ root: ${APP_STORAGE_ROOT:./modclose} 
+# ==================================================
+# Common Batch Processing Configuration
+# ==================================================
+processing:
+  batch-size: 500
+
+# ==================================================
+# DPD1 Configuration
+# ==================================================
+dpd1:
+  root: ${storage.root}/ddp1
+  poll-ms: 60000
+  log-charset: UTF-8
+  max-attempts: 3
+  batch-attempts: 3
+  stream-attempts: 3
+  quiet-ms: 10000
+  charset: UTF-8
+
+# ==================================================
+# Common Client Log Configuration
+# Fyers, Upstox and future supported clients
+# ==================================================
+logs:
+  root: ${storage.root}/log
+  poll-ms: 60000
+  quiet-ms: 10000
+
+# ==================================================
+# Nominee Registry Configuration
+# ==================================================
+nominee:
+  enabled: true
+  root: ${storage.root}/nomineeRegistry
+  poll-ms: 60000
+  quiet-ms: 10000
+
+# ==================================================
+# DDPI Registry Configuration
+# ==================================================
+ddpi:
+  enabled: true
+  root: ${storage.root}/ddpiRegistry
+  poll-ms: 60000
+  quiet-ms: 10000
+
+# ==================================================
+# Server Configuration
+# ==================================================
+server:
+  port: -1
+
+# ==================================================
+# Monitoring Configuration
+# ==================================================
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9091}
+    address: 127.0.0.1
+
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+
+  endpoint:
+    health:
+      show-details: never
+
+  metrics:
+    tags:
+      application: modclose
+
+# ==================================================
+# Application Logging Configuration
+# ==================================================
+logging:
+  structured:
+    format:
+      console: logstash
+      file: logstash
+
+  file:
+    name: ${DPD1_LOG_FILE:./logs/dpd1.jsonl}
+
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 7
+      total-size-cap: 100MB
+
+# PDF parser (same Spring Boot process, local folder input)
+pdf:
+  enabled: ${PDF_ENABLED:true}
+  root: ${storage.root}/pdf
+  poll-ms: ${PDF_POLL_MS:60000}
+  quiet-ms: 10000
+  max-bytes: ${PDF_MAX_BYTES:52428800}
