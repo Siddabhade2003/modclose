@@ -88,4 +88,15 @@ class LocalParseRunnerTest {
         assertEquals(2, run("logs", temp.resolve("missing").toString()).code());
         assertEquals(2, run("logs", temp.toString(), "--limit", "-1").code());
     }
+    @Test void dpd1VariableWidthPreviewPreservesRawTokens() throws Exception {
+        Path input=temp.resolve("08DPD1UX 5 OCT");
+        Files.writeString(input,"BOID 1200000000000001\n1~0001~C1~Label~a~b~c\n");
+        Result result=run("dpd1",input.toString(),"--all");
+        assertEquals(0,result.code());
+        var change=JSON.readTree(result.output()).path("changes").get(0);
+        assertEquals("AMBIGUOUS_EXTRA_FIELDS",change.path("mapping_status").asText());
+        assertTrue(change.path("old_value").isNull()); assertTrue(change.path("new_value").isNull());
+        assertEquals("c",change.path("raw_fields").get(6).asText());
+        assertTrue(result.summary().contains("parsed=1 | rejected=0"));
+    }
 }

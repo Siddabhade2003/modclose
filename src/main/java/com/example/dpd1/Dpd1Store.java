@@ -10,6 +10,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class Dpd1Store {
 
+    private static final tools.jackson.databind.ObjectMapper JSON = new tools.jackson.databind.ObjectMapper();
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
 
@@ -60,8 +61,7 @@ public class Dpd1Store {
                 for (Dpd1Reader.Change c : r.changes) {
                     String[] f = c.fields;
 
-                    if (f.length != 6
-                            || f[0].length() > 64
+                    if (f[0].length() > 64
                             || f[1].length() > 64
                             || f[2].length() > 64) {
                         throw new IllegalArgumentException(
@@ -85,6 +85,7 @@ public class Dpd1Store {
                             id,
                             order,
                             c.offset,
+                            mappingMetadata(c),
                             path + ".source_order",
                             order,
                             path + ".source_order",
@@ -105,7 +106,7 @@ public class Dpd1Store {
                 jdbc.batchUpdate(
                         "INSERT INTO dpd1_account"
                                 + "(boid,file_name,file_date,data) "
-                                + "VALUES(?,?,?,JSON_OBJECT(?,JSON_OBJECT("
+                                + "VALUES(?,?,?,JSON_OBJECT(?,JSON_MERGE_PATCH(JSON_OBJECT("
                                 + "'segment_code',?,"
                                 + "'sequence_code',?,"
                                 + "'field_code',?,"
@@ -114,7 +115,7 @@ public class Dpd1Store {
                                 + "'new_value',?,"
                                 + "'source_file_id',?,"
                                 + "'source_order',?,"
-                                + "'line_offset',?))) "
+                                + "'line_offset',?),CAST(? AS JSON)))) "
                                 + "ON DUPLICATE KEY UPDATE data=CASE WHEN "
                                 + "COALESCE(CAST(JSON_UNQUOTE("
                                 + "JSON_EXTRACT(data,?)) AS UNSIGNED),0)<? OR "
@@ -187,6 +188,17 @@ public class Dpd1Store {
                             + "WHERE reference_no=1 AND file_name=? AND owner_token=?",
                     offset, next, id, owner);
         });
+    }
+
+    // Preserve variable-width source tokens in the existing JSON column; no DDL required.
+    static String mappingMetadata(Dpd1Reader.Change change) {
+        if (change.mappingStatus == null) return "{}";
+        var metadata = JSON.createObjectNode();
+        metadata.put("mapping_status", change.mappingStatus);
+        metadata.put("field_count", change.rawFields.length);
+        var raw = metadata.putArray("raw_fields");
+        for (String value : change.rawFields) raw.add(value);
+        return JSON.writeValueAsString(metadata);
     }
 
     public static String fieldKey(

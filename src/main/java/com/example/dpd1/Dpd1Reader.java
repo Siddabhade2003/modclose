@@ -13,7 +13,34 @@ public final class Dpd1Reader implements AutoCloseable {
     public static final class Change {
         public final long offset;
         public final String[] fields;
-        Change(long offset, String[] fields) { this.offset = offset; this.fields = fields; }
+        /** Original tokens, including empty and extra fields. */
+        public final String[] rawFields;
+        /** Null for standard lines; otherwise explains the variable-width mapping. */
+        public final String mappingStatus;
+        Change(long offset, String[] rawFields) {
+            this.offset = offset;
+            this.rawFields = rawFields;
+            // Keep the established six positional slots for existing consumers.
+            // Missing positions are null, not fabricated empty strings.
+            this.fields = Arrays.copyOf(rawFields, Math.max(6, rawFields.length));
+            if (rawFields.length < 6) {
+                mappingStatus = "MISSING_FIELDS";
+            } else if (rawFields.length > 6) {
+                boolean trailingEmpty = true;
+                for (int i = 6; i < rawFields.length; i++) {
+                    if (!rawFields[i].isEmpty()) trailingEmpty = false;
+                }
+                mappingStatus = trailingEmpty ? "EXTRA_TRAILING_EMPTY_FIELDS" : "AMBIGUOUS_EXTRA_FIELDS";
+                if (!trailingEmpty) {
+                    // Without a format specification, an embedded delimiter cannot
+                    // be reliably assigned to the old or new value. Retain all tokens.
+                    fields[4] = null;
+                    fields[5] = null;
+                }
+            } else {
+                mappingStatus = null;
+            }
+        }
     }
     public static final class Record {
         public long start, end;
@@ -75,7 +102,8 @@ public final class Dpd1Reader implements AutoCloseable {
             if (position - r.start > MAX_RECORD_BYTES) throw new IOException("BOID block exceeds byte limit at " + r.start);
             r.raw.append(current.text).append('\n');
             String[] f = current.text.split("~", -1);
-            if (f.length != 6) r.error = "Expected six tilde-separated fields at byte " + current.start;
+            if (current.text.isBlank()) continue;
+            if (f.length < 3) r.error = "Missing segment/sequence/field code at byte " + current.start;
             else if (f[0].length() > 64 || f[1].length() > 64 || f[2].length() > 64)
                 r.error = "Invalid segment/sequence/field code at byte " + current.start;
             else r.changes.add(new Change(current.start, f));

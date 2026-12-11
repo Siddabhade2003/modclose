@@ -107,6 +107,9 @@ public final class LocalParseRunner {
                 err.printf("FILE %s | status=%s | parsed=%d | rejected=%d | displayed=%d%n",
                         file.getFileName(), failed ? "ERROR (possibly partial)" : preview.rejected > 0 ? "HAS_REJECTS" : "OK",
                         preview.accepted, preview.rejected, preview.shown);
+                if (preview.variableWidthChanges > 0) {
+                    err.printf("DPD1 variable-width changes=%d | inspect mapping_status and raw_fields%n", preview.variableWidthChanges);
+                }
             }
             err.printf("SUMMARY | files=%d | files_with_errors=%d | parsed=%d | rejected=%d | displayed=%d%n",
                     files.size(), failedFiles, accepted, rejected, shown);
@@ -172,8 +175,15 @@ public final class LocalParseRunner {
                     ObjectNode change = changes.addObject();
                     String[] f = c.fields;
                     change.put("segment_code", f[0]); change.put("sequence_code", f[1]);
-                    change.put("field_code", f[2]); change.put("field_label", f[3]);
-                    change.put("old_value", f[4]); change.put("new_value", f[5]);
+                    change.put("field_code", f[2]); text(change, "field_label", f[3]);
+                    text(change, "old_value", f[4]); text(change, "new_value", f[5]);
+                    if (c.mappingStatus != null) {
+                        change.put("mapping_status", c.mappingStatus);
+                        change.put("field_count", c.rawFields.length);
+                        var raw = change.putArray("raw_fields");
+                        for (String value : c.rawFields) raw.add(value);
+                        preview.variableWidthChanges++;
+                    }
                     change.put("line_offset", c.offset);
                 }
                 preview.accept(row);
@@ -221,7 +231,7 @@ public final class LocalParseRunner {
         private final Path file;
         private final int limit;
         private final PrintStream out;
-        private long accepted, rejected, shown;
+        private long accepted, rejected, shown, variableWidthChanges;
         Preview(Path file, int limit, PrintStream out) { this.file = file; this.limit = limit; this.out = out; }
         ObjectNode row(String source) {
             ObjectNode n = JSON.createObjectNode();
