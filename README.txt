@@ -21,5 +21,5 @@ is retained. DPD1 and Fyers keep their existing replace-on-archive behavior.
 Old archived files are not renamed or moved automatically.
 
 Build: mvn clean package -DskipTests
-Run:   java -jar target/dpd1-importer-1.0.0.jar
+Run:  java -jar target/modclose-1.0.0.jar 
 Use your existing DB and importer environment variables.
