@@ -1,6 +1,6 @@
 target/
 data/
-logs/
+/logs/
 .env
 .idea/
 
@@ -29,7 +29,7 @@ log-inbox/
 log-processed/
 pdf-inbox/
 pdf-processed/
-logs/
+/logs/
 *.log
 
 # Credentials
