@@ -27,7 +27,7 @@ public class Dpd1Store {
         tx.executeWithoutResult(status -> {
             Map<String, Object> file = jdbc.queryForMap(
                     "SELECT next_batch,checkpoint_offset,owner_token,"
-                            + "ingest_order,file_name "
+                            + "ingest_order,file_name,YEAR(created_at) AS registration_year "
                             + "FROM file_status WHERE reference_no=1 AND file_name=? FOR UPDATE",
                     id);
 
@@ -37,7 +37,8 @@ public class Dpd1Store {
 
             long order = ((Number) file.get("ingest_order")).longValue();
             String filename = (String) file.get("file_name");
-            String fileDate = Dpd1FileName.accountDate(filename);
+            String fileDate = Dpd1FileName.accountDate(filename,
+                    ((Number) file.get("registration_year")).intValue());
 
             List<Object[]> rows = new ArrayList<>();
             Set<String> affectedBoids = new TreeSet<>();
